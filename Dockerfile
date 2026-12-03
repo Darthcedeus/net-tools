@@ -2,7 +2,14 @@
 FROM golang:1.26-alpine AS subfinder
 ARG SUBFINDER_VERSION=v2.17.0
 ENV CGO_ENABLED=0
-RUN go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@${SUBFINDER_VERSION}
+# Build the release with patched transitive dependencies. A versioned
+# "go install package@version" ignores the build module's dependency pins.
+WORKDIR /build
+RUN go mod init net-tools.local/build \
+    && go get github.com/projectdiscovery/subfinder/v2/cmd/subfinder@${SUBFINDER_VERSION} \
+        github.com/andybalholm/brotli@v1.2.7 github.com/klauspost/compress@v1.20.2 \
+        github.com/yuin/goldmark@v1.7.17 golang.org/x/crypto@v0.59.0 golang.org/x/net@v0.62.0 \
+    && go install -mod=readonly github.com/projectdiscovery/subfinder/v2/cmd/subfinder
 
 FROM python:3.13-alpine
 RUN apk add --no-cache ca-certificates \
