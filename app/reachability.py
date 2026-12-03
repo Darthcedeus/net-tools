@@ -17,12 +17,11 @@ import ssl
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
+from app.public_http import pinned_opener
 
 from app.salesforce import _addresses_are_public, _NoRedirect, _Redirect
 
 USER_AGENT = 'NetTools-Reachability/1.0'
-MAX_BYTES = 2048
 SCHEMES = ('https', 'http')
 
 
@@ -54,17 +53,16 @@ def _probe_scheme(scheme, host, timeout):
     """
     port = 443 if scheme == 'https' else 80
     try:
-        _addresses_are_public(host, port)
+        addresses = _addresses_are_public(host, port)
     except ValueError:
         return {'ok': False, 'error': 'dns_error'}
     url = f'{scheme}://{host}/'
     request = urllib.request.Request(
         url, method='GET',
         headers={'User-Agent': USER_AGENT, 'Accept': '*/*', 'Connection': 'close'})
-    opener = urllib.request.build_opener(_NoRedirect)
+    opener = pinned_opener(addresses, _NoRedirect)
     try:
         with opener.open(request, timeout=timeout) as response:
-            response.read(MAX_BYTES)
             server = response.headers.get('Server')
             return {'ok': True, 'status': response.status, 'server': server,
                     'final_url': response.url, 'location': None}
@@ -74,6 +72,7 @@ def _probe_scheme(scheme, host, timeout):
         return {'ok': True, 'status': redirect.code, 'server': redirect.headers.get('Server'),
                 'final_url': url, 'location': redirect.headers.get('Location')}
     except urllib.error.HTTPError as error:
+        error.close()
         headers = error.headers or {}
         return {'ok': True, 'status': error.code, 'server': headers.get('Server'),
                 'final_url': url, 'location': headers.get('Location')}

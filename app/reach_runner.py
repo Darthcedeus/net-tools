@@ -119,6 +119,9 @@ class ReachabilityRunner:
                     if nxt is not None:
                         futures[pool.submit(self.prober, nxt, timeout)] = nxt
                     break
+        # Store startup requeues running batches with unfinished hosts.
+        if self.stopping.is_set() and not self.store.reach_cancelled(batch_id):
+            return
         self.store.reach_finish(batch_id, error=None, timed_out=timed_out)
 
     @staticmethod

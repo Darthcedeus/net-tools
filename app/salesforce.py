@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
+from app.public_http import pinned_opener
 from app.sf_discovery import DomainDiscovery
 
 # Paths that commonly expose the Aura message endpoint, relative to the site
@@ -91,10 +92,11 @@ def _addresses_are_public(host, port):
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
             raise ValueError('The target resolved to an invalid address.') from None
-        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+        if (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
                 or ip.is_multicast or ip.is_unspecified or
                 getattr(ip, 'is_site_local', False)):
             raise ValueError('The target resolves to a private or reserved address.')
+    return infos
 
 
 def safe_target(url):
@@ -148,11 +150,11 @@ def guarded_fetch(method, url, headers=None, data=None, timeout=10, max_bytes=MA
         parsed = urlsplit(current)
         if parsed.scheme not in ('http', 'https') or not parsed.hostname:
             raise ValueError('Refusing to follow a non-HTTP target.')
-        _addresses_are_public(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80))
+        addresses = _addresses_are_public(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80))
         request = urllib.request.Request(current, data=data, method=method,
                                          headers=headers or {})
         try:
-            opener = urllib.request.build_opener(_NoRedirect)
+            opener = pinned_opener(addresses, _NoRedirect)
             with opener.open(request, timeout=timeout) as response:
                 body = response.read(max_bytes + 1)[:max_bytes]
                 return FetchResult(response.status, dict(response.headers), body, response.url)
@@ -174,7 +176,8 @@ def guarded_fetch(method, url, headers=None, data=None, timeout=10, max_bytes=MA
                 method = 'GET'
             continue
         except urllib.error.HTTPError as error:
-            body = error.read(max_bytes + 1)[:max_bytes] if error.fp else b''
+            with error:
+                body = error.read(max_bytes + 1)[:max_bytes] if error.fp else b''
             return FetchResult(error.code, dict(error.headers or {}), body, current)
         except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as error:
             raise DetectorError(f'The target could not be reached: {type(error).__name__}.') from None
@@ -189,6 +192,7 @@ class _Redirect(Exception):
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
         raise _Redirect(headers, code)
 
 

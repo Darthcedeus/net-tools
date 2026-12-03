@@ -28,6 +28,12 @@ from app.store import Store, MAX_SF_BATCH_HOSTS, MAX_REACH_HOSTS
 STATIC = Path(__file__).parent / 'static'
 
 
+def spreadsheet_text(value):
+    if value.startswith(('\t', '\r', '\n')) or value.lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
+
+
 class APIError(Exception):
     def __init__(self, status, message):
         self.status, self.message = status, message
@@ -306,9 +312,7 @@ class Handler(BaseHTTPRequestHandler):
                         # Hostnames are validated; provider names are escaped for spreadsheet formulas.
                         for row in rows:
                             source = ', '.join(row['sources'])
-                            if source.startswith(('=', '+', '-', '@', '\t', '\r')):
-                                source = "'" + source
-                            writer.writerow([row['host'], source, ', '.join(row['ips']), row['dns_status']])
+                            writer.writerow([row['host'], spreadsheet_text(source), ', '.join(row['ips']), row['dns_status']])
                         body, mime = output.getvalue(), 'text/csv; charset=utf-8'
                     elif fmt == 'txt':
                         body, mime = ''.join(r['host'] + '\n' for r in rows), 'text/plain; charset=utf-8'
@@ -322,11 +326,10 @@ class Handler(BaseHTTPRequestHandler):
                 if method == 'DELETE' and not action:
                     if self.headers.get('Content-Length') or self.headers.get('Transfer-Encoding'):
                         self.body()
-                    if scan['status'] in ('queued', 'running'):
-                        raise APIError(409, 'Cancel the scan and wait for it to stop before deleting it.')
-                    if any(batch['status'] in ('queued', 'running') for batch in self.app.store.sf_batches(scan_id)):
-                        raise APIError(409, 'Cancel the Salesforce batch and wait for it to stop before deleting this discovery.')
-                    self.app.store.delete(scan_id)
+                    try:
+                        self.app.store.delete_activities([{'kind': 'subdomains', 'id': scan_id}])
+                    except ValueError as error:
+                        raise APIError(409, str(error)) from None
                     return self.send(200, {'ok': True})
             if path == '/api/activity' and method == 'GET':
                 return self.send(200, self.app.store.activity())
@@ -334,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.body(max_bytes=65536)
                 items = data.get('items')
                 if (not isinstance(items, list) or not 1 <= len(items) <= 500 or any(
-                        not isinstance(item, dict) or item.get('kind') not in ('subdomains', 'salesforce', 'salesforce_batch')
+                        not isinstance(item, dict) or item.get('kind') not in ('subdomains', 'salesforce', 'salesforce_batch', 'reachability_batch')
                         or not isinstance(item.get('id'), str) or not re.fullmatch(r'[a-f0-9]{32}', item['id']) for item in items)):
                     raise APIError(400, 'Select between 1 and 500 valid activities.')
                 try:
@@ -390,11 +393,9 @@ class Handler(BaseHTTPRequestHandler):
                         writer.writerow(['host', 'reachable', 'scheme', 'status', 'server', 'final_url', 'error', 'elapsed_ms'])
                         for row in batch['items']:
                             server_name = row['server'] or ''
-                            if server_name.startswith(('=', '+', '-', '@', '\t', '\r')):
-                                server_name = "'" + server_name
                             writer.writerow([row['host'], '' if row['reachable'] is None else ('yes' if row['reachable'] else 'no'),
                                              row['scheme'] or '', '' if row['status'] is None else row['status'],
-                                             server_name, row['final_url'] or '', row['error'] or '',
+                                             spreadsheet_text(server_name), row['final_url'] or '', row['error'] or '',
                                              '' if row['elapsed_ms'] is None else row['elapsed_ms']])
                         body, mime = output.getvalue(), 'text/csv; charset=utf-8'
                     else:
@@ -437,9 +438,7 @@ class Handler(BaseHTTPRequestHandler):
                         writer.writerow(['object', 'key_prefix', 'readable', 'record_count', 'sample_count'])
                         for row in rows:
                             name = row['object']
-                            if name.startswith(('=', '+', '-', '@', '\t', '\r')):
-                                name = "'" + name
-                            writer.writerow([name, row['key_prefix'] or '', 'yes' if row['readable'] else 'no',
+                            writer.writerow([spreadsheet_text(name), spreadsheet_text(row['key_prefix'] or ''), 'yes' if row['readable'] else 'no',
                                              '' if row['record_count'] is None else row['record_count'], len(row['samples'])])
                         body, mime = output.getvalue(), 'text/csv; charset=utf-8'
                     else:
