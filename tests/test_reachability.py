@@ -181,6 +181,29 @@ class RunnerStoreTests(unittest.TestCase):
         gate.set()
         wait_batch(self.store, batch['id'])
 
+    def test_graceful_stop_keeps_unfinished_batch_resumable(self):
+        source(self.store, ['a.example.com', 'b.example.com'])
+        started, release = threading.Event(), threading.Event()
+
+        def probe(host, timeout):
+            started.set()
+            release.wait(5)
+            return fake_prober()(host, timeout)
+
+        runner = ReachabilityRunner(self.store, prober=probe)
+        batch = runner.submit_batch(SOURCE, {**OPTIONS, 'concurrency': 1})
+        try:
+            self.assertTrue(started.wait(3))
+            runner.stopping.set()
+        finally:
+            release.set()
+            runner.close()
+        restarted = Store(self.store.path)
+        self.assertEqual(restarted.reach_pending(), [batch['id']])
+        runner = ReachabilityRunner(restarted, prober=fake_prober())
+        self.addCleanup(runner.close)
+        self.assertEqual(wait_batch(restarted, batch['id'])['done'], 2)
+
     def test_pending_hosts_resume_after_restart(self):
         source(self.store, ['h0.example.com', 'h1.example.com', 'h2.example.com'])
         # Create a batch that is interrupted mid-run: mark it running with one
@@ -267,6 +290,23 @@ class ReachAPITests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertIn('already active', body['error'])
         gate.set(); self.wait(batch['id'])
+
+    def test_direct_and_bulk_deletion_respect_reachability_lifecycle(self):
+        self.login()
+        self.seed(['up.example.com'])
+        gate = threading.Event()
+        self.app.reach_runner.prober = fake_prober(gate=gate)
+        status, batch, _ = self.request('POST', f'/api/scans/{SOURCE}/reach-batches', {})
+        self.assertEqual(status, 201)
+        selection = {'items': [{'kind': 'reachability_batch', 'id': batch['id']}]}
+        try:
+            self.assertEqual(self.request('DELETE', f'/api/scans/{SOURCE}')[0], 409)
+            self.assertEqual(self.request('POST', '/api/activity/delete', selection)[0], 409)
+        finally:
+            gate.set()
+        self.wait(batch['id'])
+        self.assertEqual(self.request('POST', '/api/activity/delete', selection)[0], 200)
+        self.assertIsNotNone(self.app.store.get(SOURCE))
 
     def test_validation_rejects_bad_options(self):
         self.login()

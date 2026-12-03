@@ -298,7 +298,7 @@ function paintReachBatch() {
     host.textContent = item.host;
     reachable.dataset.label = 'Reachable';
     const badge = document.createElement('span');
-    if (item.state !== 'done') { badge.className = 'status queued'; badge.textContent = 'Pending'; }
+    if (item.state !== 'done') { badge.className = 'status queued'; badge.textContent = active(batch) ? 'Pending' : 'Not checked'; }
     else if (item.reachable) { badge.className = 'status completed'; badge.textContent = item.scheme === 'https' ? 'HTTPS' : 'HTTP'; }
     else { badge.className = 'status failed'; badge.textContent = 'No'; }
     reachable.append(badge);
@@ -429,7 +429,7 @@ function activityCount(item) {
   return `${item.count.toLocaleString()} subdomain${item.count === 1 ? '' : 's'}`;
 }
 function activityBadge(item) {
-  if (item.tool === 'salesforce' && !active(item) && item.verdict) {
+  if (item.tool === 'salesforce' && item.status === 'completed' && item.verdict) {
     const badge = document.createElement('span'); badge.className = 'status ' + (verdictClass[item.verdict] || '');
     badge.textContent = verdicts[item.verdict] || item.verdict; return badge;
   }
