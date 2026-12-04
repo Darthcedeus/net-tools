@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
+from app.public_http import pinned_opener
 from app.sf_discovery import DomainDiscovery
 
 # Paths that commonly expose the Aura message endpoint, relative to the site
@@ -92,10 +93,11 @@ def _addresses_are_public(host, port):
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
             raise ValueError('The target resolved to an invalid address.') from None
-        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+        if (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
                 or ip.is_multicast or ip.is_unspecified or
                 getattr(ip, 'is_site_local', False)):
             raise ValueError('The target resolves to a private or reserved address.')
+    return infos
 
 
 def safe_target(url):
@@ -133,7 +135,7 @@ def safe_target(url):
 
 
 def guarded_fetch(method, url, headers=None, data=None, timeout=10, max_bytes=MAX_BYTES,
-                  redirect_policy=None, ignore_tls_errors=False):
+                  redirect_policy=None):
     """Fetch a URL, re-validating the host on every redirect hop.
 
     Cross-host redirects are refused by default. Domain discovery supplies a
@@ -149,14 +151,11 @@ def guarded_fetch(method, url, headers=None, data=None, timeout=10, max_bytes=MA
         parsed = urlsplit(current)
         if parsed.scheme not in ('http', 'https') or not parsed.hostname:
             raise ValueError('Refusing to follow a non-HTTP target.')
-        _addresses_are_public(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80))
+        addresses = _addresses_are_public(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80))
         request = urllib.request.Request(current, data=data, method=method,
                                          headers=headers or {})
         try:
-            handlers = [_NoRedirect]
-            if ignore_tls_errors:
-                handlers.append(urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
-            opener = urllib.request.build_opener(*handlers)
+            opener = pinned_opener(addresses, _NoRedirect)
             with opener.open(request, timeout=timeout) as response:
                 body = response.read(max_bytes + 1)[:max_bytes]
                 return FetchResult(response.status, dict(response.headers), body, response.url)
@@ -178,7 +177,8 @@ def guarded_fetch(method, url, headers=None, data=None, timeout=10, max_bytes=MA
                 method = 'GET'
             continue
         except urllib.error.HTTPError as error:
-            body = error.read(max_bytes + 1)[:max_bytes] if error.fp else b''
+            with error:
+                body = error.read(max_bytes + 1)[:max_bytes] if error.fp else b''
             return FetchResult(error.code, dict(error.headers or {}), body, current)
         except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as error:
             reason = getattr(error, 'reason', error)
@@ -202,19 +202,19 @@ class _Redirect(Exception):
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
         raise _Redirect(headers, code)
 
 
 class Detector:
     """Fingerprints a target and enumerates guest-readable Salesforce objects."""
 
-    def __init__(self, fetch=None, sample_size=10, max_objects=50, request_timeout=10, ignore_tls_errors=False):
+    def __init__(self, fetch=None, sample_size=10, max_objects=50, request_timeout=10):
         self.fetch = fetch or guarded_fetch
+        self.connection_errors = []
         self.sample_size = max(1, min(int(sample_size), 25))
         self.max_objects = max(1, min(int(max_objects), 200))
         self.request_timeout = request_timeout
-        self.ignore_tls_errors = ignore_tls_errors
-        self.connection_errors = []
 
     # -- public entry point -------------------------------------------------
 
@@ -227,15 +227,14 @@ class Detector:
         """
         self.connection_errors = []
         target = safe_target(target)
-        summary = {'is_salesforce': False, 'aura_endpoint': None, 'verdict': 'not_salesforce',
+        summary = {'is_salesforce': False, 'aura_endpoint': None, 'verdict': None,
                    'app': None, 'fwuid': None, 'self_registration': False,
                    'objects_checked': 0, 'objects_readable': 0,
-                   'aura_confirmed': False, 'ignore_tls_errors': self.ignore_tls_errors}
+                   'aura_confirmed': False}
 
         def discovery_fetch(method, url, **kwargs):
             if self.fetch is guarded_fetch:
                 kwargs['redirect_policy'] = discovery.allow_redirect
-                kwargs['ignore_tls_errors'] = self.ignore_tls_errors
             return self.fetch(method, url, **kwargs)
 
         discovery = DomainDiscovery(target, discovery_fetch, cancel, (DetectorError, ValueError))
@@ -262,6 +261,8 @@ class Detector:
         if not endpoint:
             if not summary['is_salesforce'] and (discovery.error_count or discovery.limited or cancel()):
                 summary['verdict'] = 'unable_to_verify'
+            elif not summary['is_salesforce']:
+                summary['verdict'] = 'not_salesforce'
             emit('meta', dict(summary))
             return summary
         summary['discovery']['selected_url'] = page_url
@@ -518,9 +519,7 @@ class Detector:
                    'X-SFDC-Aura-Mode': 'PROD', 'Accept': 'application/json',
                    'User-Agent': 'NetTools-SalesforceDetector/1.0'}
         try:
-            request_fetch = fetch or self.fetch
-            tls_options = {'ignore_tls_errors': self.ignore_tls_errors} if request_fetch is guarded_fetch else {}
-            return request_fetch('POST', endpoint, headers=headers, data=payload, **tls_options,
+            return (fetch or self.fetch)('POST', endpoint, headers=headers, data=payload,
                                         timeout=self.request_timeout, max_bytes=MAX_BYTES)
         except DetectorError as error:
             if len(self.connection_errors) < 10:
