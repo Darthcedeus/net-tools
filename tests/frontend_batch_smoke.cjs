@@ -24,6 +24,14 @@ const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
 elements['batch-sample-size'].value = '10'; elements['batch-max-objects'].value = '50';
 const doc = { hidden: false, title: '', body: new Element(), getElementById(id) { assert(elements[id], `Missing HTML control: ${id}`); return elements[id]; },
   createElement: tag => new Element(tag), createTextNode: textContent => ({ textContent }), createDocumentFragment() { const e = new Element(); e.fragment = true; return e; }, addEventListener() {} };
+const directory = new Element();
+const catalog = fs.readFileSync(root + '/app/static/tools.js', 'utf8').replace(/^export /gm, '');
+vm.runInNewContext(catalog + '\nrenderToolDirectory(directory);', {
+  document: { ...doc, createElementNS: (_, tag) => new Element(tag) }, directory
+});
+assert.deepEqual(directory.children.map(row => row.children[2]).filter(action => action.tag === 'a')
+  .map(action => [action.href, action.dataset.route]),
+  [['/tools/subdomains', 'discovery'], ['/tools/salesforce', 'salesforce']]);
 const sourceId = 'f'.repeat(32), location = { pathname: '/tools/subdomains', search: '?scan=' + sourceId };
 const source = { id: sourceId, domain: 'example.com', status: 'completed', count: 201, options: {}, created: 1, started: 1, finished: 2 };
 const hosts = [{ host: 'api.example.com', sources: ['fixture'], ips: [], dns_status: 'no_records' }, { host: 'support.example.com', sources: ['fixture'], ips: [], dns_status: 'no_records' }];
@@ -110,8 +118,15 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(resolve
   await elements['reach-check-matching'].fire('click'); await settle();
   assert.equal(reachSent[1].q, ''); assert(!('hosts' in reachSent[1]));
   assert.match(elements['reach-batch-progress'].textContent, /2 reachable · 1 unreachable|1 reachable · 1 unreachable/);
+  Object.assign(batches[0].items[0], {
+    status: 'completed', verdict: 'unable_to_verify',
+    details: { discovery: { errors: [{ method: 'GET', url: 'https://support.example.com/', message: 'TLS certificate verification failed.' }] } }
+  });
   const open = elements['sf-batch-rows'].children[0].children[3].children[0]; await open.fire('click'); await settle();
   assert.equal(location.pathname, '/tools/salesforce'); assert.match(elements['sf-target'].textContent, /support.example.com/);
+  assert.match(elements['sf-verdict'].textContent, /Unable to verify/);
+  assert.equal(elements['sf-diagnostics'].hidden, false);
+  assert.match(elements['sf-diagnostic-list'].textContent, /TLS certificate verification failed/);
   const record = (id, tool, extra = {}) => ({ id: id.repeat(32), tool, label: `${id}.example.com`, created: 1, started: 1, finished: 2, status: 'completed', count: 0, verdict: null, delete_kind: tool, deletable: true, ...extra });
   activity = [record('a', 'subdomains'), record('b', 'salesforce'), record('c', 'salesforce', { batch_id: 'c'.repeat(32), source_scan_id: 'a'.repeat(32), delete_kind: 'salesforce_batch', total: 1, leaking: 0 }),
     record('d', 'salesforce', { status: 'running', deletable: false }), record('e', 'subdomains', { deletable: false }),

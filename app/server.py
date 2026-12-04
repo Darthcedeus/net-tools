@@ -142,6 +142,8 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def sf_options(data):
+        if data.get('ignore_tls_errors', False) is not False:
+            raise APIError(400, 'Salesforce scans require TLS certificate verification.')
         options = {}
         for key, default, low, high in [('sample_size', 10, 1, 25), ('max_objects', 50, 1, 200)]:
             value = data.get(key, default)

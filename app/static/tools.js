@@ -1,7 +1,7 @@
 // Planned entries have no route until their implementation exists.
 export const TOOLS = Object.freeze([
-  { id: 'subdomains', name: 'Subdomain Finder', description: 'Discover subdomains from passive sources.', path: '/tools/subdomains', icon: 'search', available: true },
-  { id: 'salesforce', name: 'Salesforce Detector', description: 'Detect leaking Salesforce Aura/Lightning sites.', path: '/tools/salesforce', icon: 'shield', available: true },
+  { id: 'subdomains', name: 'Subdomain Finder', description: 'Discover subdomains from passive sources.', path: '/tools/subdomains', route: 'discovery', icon: 'search', available: true },
+  { id: 'salesforce', name: 'Salesforce Detector', description: 'Detect leaking Salesforce Aura/Lightning sites.', path: '/tools/salesforce', route: 'salesforce', icon: 'shield', available: true },
   { id: 'dns', name: 'DNS Lookup', description: 'Inspect DNS records for a domain.', path: null, icon: 'database', available: false },
   { id: 'tls', name: 'TLS Inspector', description: 'Check certificate names, issuer, and expiry.', path: null, icon: 'lock', available: false },
   { id: 'http', name: 'HTTP Inspector', description: 'Inspect response headers and redirect chains.', path: null, icon: 'file', available: false },
@@ -30,7 +30,7 @@ export function renderToolDirectory(container) {
     copy.className = 'tool-copy'; name.textContent = tool.name; description.textContent = tool.description; copy.append(name, description);
     const action = document.createElement(tool.available ? 'a' : 'span');
     if (tool.available) {
-      action.className = 'button primary tool-action'; action.href = tool.path; action.dataset.route = 'discovery';
+      action.className = 'button primary tool-action'; action.href = tool.path; action.dataset.route = tool.route;
       action.textContent = 'Open tool'; action.setAttribute('aria-label', `Open ${tool.name}`);
     } else {
       action.className = 'planned'; action.textContent = 'Planned';
