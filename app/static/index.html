@@ -143,9 +143,47 @@
           <div id="sf-pagination" class="pagination" hidden><span class="muted" id="sf-page-label"></span><div><button class="button small" id="sf-previous">Previous</button><button class="button small" id="sf-next">Next</button></div></div>
         </section>
       </section>
+      <section id="dns-view" hidden>
+        <a class="text-link" href="/" data-route="home">Tool directory</a>
+        <div class="intro"><h1 tabindex="-1">DNS Lookup</h1><p>Look up a DNS record and its time to live.</p></div>
+        <form class="panel scan-panel inspect-form" id="dns-form">
+            <label for="dns-target">Hostname</label><input id="dns-target" required maxlength="253" placeholder="example.com">
+            <label for="dns-type">Record type</label><select id="dns-type"><option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>NS</option><option>TXT</option><option>CAA</option></select>
+            <button type="submit" class="button primary" id="dns-submit">Look up</button>
+        </form>
+        <p id="dns-status" role="status"></p><div id="dns-output" class="inspect-output"></div>
+      </section>
+      <section id="tls-view" hidden>
+        <a class="text-link" href="/" data-route="home">Tool directory</a>
+        <div class="intro"><h1 tabindex="-1">TLS Inspector</h1><p>Check the certificate served by a public HTTPS host.</p></div>
+        <form class="panel scan-panel inspect-form" id="tls-form">
+            <label for="tls-target">Hostname</label><input id="tls-target" required maxlength="253" placeholder="example.com">
+            <button type="submit" class="button primary" id="tls-submit">Inspect</button>
+        </form>
+        <p id="tls-status" role="status"></p><div id="tls-output" class="inspect-output"></div>
+      </section>
+      <section id="http-view" hidden>
+        <a class="text-link" href="/" data-route="home">Tool directory</a>
+        <div class="intro"><h1 tabindex="-1">HTTP Response Inspector</h1><p>Inspect the status, redirect destination, and selected response headers.</p></div>
+        <form class="panel scan-panel inspect-form" id="http-form">
+            <label for="http-target">Target URL</label><input id="http-target" required maxlength="2048" placeholder="https://example.com/">
+            <button type="submit" class="button primary" id="http-submit">Inspect</button>
+        </form>
+        <p id="http-status" role="status"></p><div id="http-output" class="inspect-output"></div>
+      </section>
+      <section id="compare-view" hidden>
+        <a class="text-link" href="/" data-route="home">Tool directory</a>
+        <div class="intro"><h1 tabindex="-1">Scan Comparison</h1><p>Compare two saved discoveries of the same domain.</p></div>
+        <form class="panel scan-panel inspect-form" id="compare-form">
+            <label for="compare-before">Earlier discovery</label><select id="compare-before" required></select>
+            <label for="compare-after">Later discovery</label><select id="compare-after" required></select>
+            <button type="submit" class="button primary" id="compare-submit">Compare</button>
+        </form>
+        <p id="compare-status" role="status"></p><div id="compare-output" class="inspect-output"></div>
+      </section>
       <section id="history-view" hidden>
         <div class="intro"><h1 tabindex="-1">Your activity.</h1><p>Pick up where you left off. Results from your tools, in one place.</p></div>
-        <div class="section-top history-heading"><h2>Activity history</h2><button id="refresh-history" class="button small">Refresh</button></div>
+        <div class="section-top history-heading"><h2>Activity history</h2><a class="text-link" href="/tools/compare" data-route="compare">Compare discoveries</a><button id="refresh-history" class="button small">Refresh</button></div>
         <div id="history-selection" class="history-selection" hidden>
           <label class="history-select-all"><input id="history-select-all" type="checkbox">Select all</label>
           <span id="history-selection-count" class="muted" role="status">0 selected</span>

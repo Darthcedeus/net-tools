@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from app.comparison import compare_scans
+from app.inspectors import dns_lookup, inspect_http, inspect_tls
 from app.reach_runner import ReachabilityRunner
 from app.runner import Runner
 from app.salesforce import safe_target
@@ -226,6 +228,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {'csrf': csrf}, headers={'Set-Cookie': self.cookie(token, 43200)})
         if path.startswith('/api/'):
             self.require_session(mutate=method != 'GET')
+            if method == 'POST' and path in ('/api/inspect/dns', '/api/inspect/tls', '/api/inspect/http'):
+                data = self.body()
+                target = data.get('target')
+                if path.endswith('/dns'):
+                    result = dns_lookup(target, data.get('type', 'A'))
+                elif path.endswith('/tls'):
+                    result = inspect_tls(target)
+                else:
+                    result = inspect_http(target)
+                return self.send(200, result)
+            if method == 'GET' and path == '/api/compare':
+                try:
+                    offset = int(query.get('offset', ['0'])[0])
+                except ValueError:
+                    raise APIError(400, 'Invalid comparison offset.') from None
+                return self.send(200, compare_scans(self.app.store, query.get('before', [''])[0],
+                                                    query.get('after', [''])[0], offset))
             if path == '/api/logout' and method == 'POST':
                 self.body()
                 with self.app.lock:
@@ -463,8 +482,9 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(404, 'Endpoint not found.')
         # Explicit routes support direct visits and browser refreshes without
         # treating unknown tools, assets, or API paths as the application shell.
-        pages = {'/', '/tools/subdomains', '/tools/salesforce', '/activity'}
-        if method == 'GET' and path.rstrip('/') in {'/tools/subdomains', '/tools/salesforce', '/activity'}:
+        pages = {'/', '/tools/subdomains', '/tools/salesforce', '/activity',
+                 '/tools/dns', '/tools/tls', '/tools/http', '/tools/compare'}
+        if method == 'GET' and path.rstrip('/') in pages:
             path = path.rstrip('/')
         if method == 'GET' and path in pages | {'/app.js', '/tools.js', '/style.css', '/favicon.svg'}:
             file = STATIC / ('index.html' if path in pages else path[1:])

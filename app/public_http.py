@@ -5,28 +5,29 @@ import time
 import urllib.request
 
 
-def pinned_opener(addresses, redirect_handler):
-    def connect(peer, timeout, source_address):
-        deadline = time.monotonic() + timeout
-        last_error = None
-        for family, kind, proto, _, sockaddr in addresses:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError('Connection deadline expired.')
-            sock = socket.socket(family, kind, proto)
-            try:
-                sock.settimeout(remaining)
-                sock.connect(sockaddr)
-                return sock
-            except OSError as error:
-                sock.close()
-                last_error = error
-        raise last_error or OSError('No validated destination.')
+def connect_addresses(addresses, timeout):
+    deadline = time.monotonic() + timeout
+    last_error = None
+    for family, kind, proto, _, sockaddr in addresses:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Connection deadline expired.')
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(remaining)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as error:
+            sock.close()
+            last_error = error
+    raise last_error or OSError('No validated destination.')
 
+
+def pinned_opener(addresses, redirect_handler):
     def connection(cls, host, **kwargs):
         # Keep the original host for the Host header, TLS SNI and verification.
         conn = cls(host, **kwargs)
-        conn._create_connection = connect
+        conn._create_connection = lambda peer, timeout, source: connect_addresses(addresses, timeout)
         return conn
 
     class HTTPHandler(urllib.request.HTTPHandler):

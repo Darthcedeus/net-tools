@@ -34,11 +34,16 @@ The approach complements existing tools: [AuraInspector](https://github.com/goog
 | Subdomain Finder | `/tools/subdomains` | Available |
 | Salesforce Detector | `/tools/salesforce` | Available |
 | Shared activity | `/activity` | Available |
-| DNS Lookup | — | Planned |
-| TLS Inspector | — | Planned |
-| HTTP Inspector | — | Planned |
+| DNS Lookup | `/tools/dns` | Available |
+| TLS Inspector | `/tools/tls` | Available |
+| HTTP Response Inspector | `/tools/http` | Available |
+| Scan Comparison | `/tools/compare` | Available |
 
-Planned tools are clearly marked and cannot be opened. All available pages share the same password login, navigation, and theme. Direct links, refreshes, and browser back/forward navigation are supported.
+Open DNS, TLS, or HTTP from a discovery or reachability result to prefill the host. DNS Lookup queries one selected record type (A, AAAA, CNAME, MX, NS, TXT, or CAA) through the configured resolver and shows its TTL. TLS Inspector checks port 443, including hostname and certificate validation. Successful checks display certificate names, issuer, validity and negotiated protocol. Failed verification shows the reason. HTTP Response Inspector makes one GET on the standard HTTP or HTTPS port and shows selected headers, including the redirect destination when present. It does not follow redirects or read the body. Inspector results are transient.
+
+Scan Comparison reads saved discoveries for the same domain and their latest saved completed probes per host. Changes in DNS observations, reachability and probe coverage are displayed separately. Missing observations in an incomplete run do not establish removal. Comparison does not issue network requests.
+
+All available pages share the same password login, navigation, and theme. Direct links, refreshes, and browser back/forward navigation are supported.
 
 ## Deploy on Ubuntu
 
