@@ -2,9 +2,10 @@
 export const TOOLS = Object.freeze([
   { id: 'subdomains', name: 'Subdomain Finder', description: 'Discover subdomains from passive sources.', path: '/tools/subdomains', route: 'discovery', icon: 'search', available: true },
   { id: 'salesforce', name: 'Salesforce Detector', description: 'Detect leaking Salesforce Aura/Lightning sites.', path: '/tools/salesforce', route: 'salesforce', icon: 'shield', available: true },
-  { id: 'dns', name: 'DNS Lookup', description: 'Inspect DNS records for a domain.', path: null, icon: 'database', available: false },
-  { id: 'tls', name: 'TLS Inspector', description: 'Check certificate names, issuer, and expiry.', path: null, icon: 'lock', available: false },
-  { id: 'http', name: 'HTTP Inspector', description: 'Inspect response headers and redirect chains.', path: null, icon: 'file', available: false },
+  { id: 'dns', name: 'DNS Lookup', description: 'Look up a DNS record and its time to live.', path: '/tools/dns', route: 'dns', icon: 'database', available: true },
+  { id: 'tls', name: 'TLS Inspector', description: 'Check the certificate served by a public HTTPS host.', path: '/tools/tls', route: 'tls', icon: 'lock', available: true },
+  { id: 'http', name: 'HTTP Response Inspector', description: 'Inspect the status, redirect destination, and selected response headers.', path: '/tools/http', route: 'http', icon: 'file', available: true },
+  { id: 'compare', name: 'Scan Comparison', description: 'Compare two saved discoveries of the same domain.', path: '/tools/compare', route: 'compare', icon: 'search', available: true },
 ]);
 export const SUBDOMAINS = TOOLS.find((tool) => tool.id === 'subdomains');
 export const SALESFORCE = TOOLS.find((tool) => tool.id === 'salesforce');

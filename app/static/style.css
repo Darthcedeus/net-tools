@@ -1127,3 +1127,11 @@ td>details>summary {
 
 
 #sf-diagnostics { margin:12px 0; overflow-wrap:anywhere; }
+
+.inspect-form { display:grid; gap:.75rem; max-width:42rem; }
+.inspect-form input, .inspect-form select { width:100%; min-width:0; }
+.inspect-form button { justify-self:start; }
+.inspect-output { overflow-wrap:anywhere; }
+.inspect-output dl { display:grid; grid-template-columns:minmax(5rem,auto) 1fr; gap:.6rem 1rem; }
+.inspect-output dd { margin:0; white-space:pre-wrap; }
+.inspect-links { display:flex; flex-wrap:wrap; gap:.7rem; font-size:.8rem; }

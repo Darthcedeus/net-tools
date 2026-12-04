@@ -11,8 +11,8 @@ const state = {
   activity: [],
   activitySelection: new Set(), activityDeleting: false, activityRequest: 0,
 };
-const ROUTES = { home: '/', discovery: SUBDOMAINS.path, salesforce: SALESFORCE.path, history: '/activity' };
-const PAGE_TITLES = { home: 'Home', discovery: SUBDOMAINS.name, salesforce: SALESFORCE.name, history: 'Activity' };
+const ROUTES = { home: '/', discovery: SUBDOMAINS.path, salesforce: SALESFORCE.path, history: '/activity', dns: '/tools/dns', tls: '/tools/tls', http: '/tools/http', compare: '/tools/compare' };
+const PAGE_TITLES = { home: 'Home', discovery: SUBDOMAINS.name, salesforce: SALESFORCE.name, history: 'Activity', dns: 'DNS Lookup', tls: 'TLS Inspector', http: 'HTTP Response Inspector', compare: 'Scan Comparison' };
 const active = (scan) => scan && ['queued', 'running'].includes(scan.status);
 const statuses = { completed: 'Completed', running: 'Scanning', queued: 'Queued', cancelled: 'Cancelled', failed: 'Failed', timed_out: 'Timed out', interrupted: 'Interrupted', limited: 'Result limit reached' };
 const reachErrors = { timeout: 'Timed out', refused: 'Connection refused', tls_error: 'TLS error', tls_cert_error: 'TLS certificate error', dns_error: 'DNS error', unreachable: 'Unreachable', probe_error: 'Probe error' };
@@ -43,7 +43,7 @@ function showWorkspace() {
   state.authenticated = true; $('boot').hidden = true; $('login-view').hidden = true; $('workspace').hidden = false; $('navigation').hidden = false; $('logout').hidden = false;
   $('start').disabled = !state.engine;
   message('app-error', state.engine ? '' : 'The Subfinder engine is unavailable. Start this application with Docker to install it.');
-  setTab(routeFromLocation(), { navigation: 'replace', focus: false, scanId: scanIdFromLocation(), load: false });
+  setTab(routeFromLocation(), { navigation: 'none', focus: false, scanId: scanIdFromLocation(), load: false });
 }
 
 function routeFromLocation() {
@@ -59,6 +59,7 @@ function setTab(tab, { navigation = 'push', focus = true, scanId = null, load = 
   state.tab = tab;
   for (const name of Object.keys(ROUTES)) {
     $(name + '-view').hidden = name !== tab;
+    if (['dns', 'tls', 'http', 'compare'].includes(name)) continue;
     $(name + '-tab').classList.toggle('selected', name === tab);
     if (name === tab) $(name + '-tab').setAttribute('aria-current', 'page');
     else $(name + '-tab').removeAttribute('aria-current');
@@ -70,6 +71,11 @@ function setTab(tab, { navigation = 'push', focus = true, scanId = null, load = 
     window.history[navigation === 'replace' ? 'replaceState' : 'pushState']({}, '', path);
   }
   if (focus) { $(tab + '-view').querySelector('h1').focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  if (['dns', 'tls', 'http'].includes(tab)) {
+    const host = new URLSearchParams(location.search).get('host');
+    if (host) $(tab + '-target').value = host;
+  }
+  if (tab === 'compare') loadComparisons().catch(reportError);
   if (!load) return;
   if (tab === 'history' || tab === 'home') refreshActivity().catch(reportError);
   else if (tab === 'discovery' && state.selected) refreshResults().catch(reportError);
@@ -144,7 +150,7 @@ async function refreshResults() {
       if (checkbox.checked) state.selectedHosts.add(item.host); else state.selectedHosts.delete(item.host);
       paintBatchActions(); paintReachActions();
     });
-    hostname.textContent = item.host; choice.append(checkbox, hostname); host.append(choice); list.className = 'source-list';
+    hostname.textContent = item.host; choice.append(checkbox, hostname); host.append(choice, inspectorLinks(item.host)); list.className = 'source-list';
     const addresses = document.createElement('td'); addresses.className = 'ip-cell'; addresses.dataset.label = 'IP addresses';
     for (const ip of item.ips || []) {
       const value = document.createElement('div'); value.className = 'ip-address';
@@ -295,7 +301,7 @@ function paintReachBatch() {
   const rows = document.createDocumentFragment();
   for (const item of batch.items) {
     const row = document.createElement('tr'), host = document.createElement('td'), reachable = document.createElement('td'), response = document.createElement('td'), server = document.createElement('td');
-    host.textContent = item.host;
+    host.textContent = item.host; host.append(inspectorLinks(item.host));
     reachable.dataset.label = 'Reachable';
     const badge = document.createElement('span');
     if (item.state !== 'done') { badge.className = 'status queued'; badge.textContent = active(batch) ? 'Pending' : 'Not checked'; }
@@ -340,6 +346,7 @@ function paintSfScan() {
   if (!scan) { $('sf-diagnostics').hidden = true; $('sf-table').hidden = true; $('sf-pagination').hidden = true; $('sf-empty').hidden = false; $('sf-verdict').hidden = true; return; }
   $('sf-status').className = 'status ' + scan.status; $('sf-status').textContent = statuses[scan.status] || scan.status;
   $('sf-target').textContent = sfTargetHost(scan.url);
+  $('sf-target').append(inspectorLinks(new URL(scan.url).hostname));
   const noun = `${scan.count.toLocaleString()} readable object${scan.count === 1 ? '' : 's'}`;
   $('sf-stats').textContent = `${noun} · ${elapsed(scan)}`;
   $('sf-cancel').hidden = !active(scan); $('sf-rerun').hidden = active(scan);
@@ -537,6 +544,117 @@ function formatDate(created, compact = false) {
   const options = compact ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { dateStyle: 'medium', timeStyle: 'short' };
   return new Date(created * 1000).toLocaleString(undefined, options);
 }
+
+function inspectorLinks(host) {
+  const links = document.createElement('span');
+  links.className = 'inspect-links';
+  for (const tool of ['dns', 'tls', 'http']) {
+    const link = document.createElement('a');
+    link.className = 'text-link';
+    link.textContent = tool.toUpperCase();
+    link.href = ROUTES[tool] + '?host=' + encodeURIComponent(host);
+    link.setAttribute('aria-label', PAGE_TITLES[tool] + ' for ' + host);
+    links.append(link);
+  }
+  return links;
+}
+
+function resultFields(fields) {
+  const list = document.createElement('dl');
+  for (const [label, value] of fields) {
+    if (value == null) continue;
+    const title = document.createElement('dt'), detail = document.createElement('dd');
+    title.textContent = label;
+    detail.textContent = Array.isArray(value) ? value.join('\n') : value;
+    list.append(title, detail);
+  }
+  return list;
+}
+
+for (const tool of ['dns', 'tls', 'http']) {
+  $(tool + '-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $(tool + '-submit'), output = $(tool + '-output'), status = $(tool + '-status');
+    const data = { target: $(tool + '-target').value };
+    if (tool === 'dns') data.type = $('dns-type').value;
+    button.disabled = true; output.replaceChildren(); status.textContent = 'Checking…';
+    try {
+      const result = await api('/api/inspect/' + tool, { method: 'POST', body: JSON.stringify(data) });
+      status.textContent = result.host + ' · ' + result.status;
+      const fields = tool === 'dns' ? [['Record type', result.type], ['TTL (seconds)', result.ttl], ['Answers', result.records]] :
+        tool === 'tls' ? [['Reason', result.reason], ['TLS version', result.protocol], ['Certificate names', result.names],
+          ['Issuer', result.issuer], ['Valid from', result.valid_from], ['Expires', result.expires]] :
+        [['Reason', result.reason], ...Object.entries(result.headers || {})];
+      output.append(resultFields(fields));
+    } catch (error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+}
+
+let savedDiscoveries = [], compareRequest = 0;
+function scanOption(scan) {
+  const option = document.createElement('option');
+  option.value = scan.id;
+  option.textContent = scan.domain + ' · ' + formatDate(scan.created, true) + ' · ' + scan.status;
+  return option;
+}
+function chooseLater() {
+  compareRequest++;
+  $('compare-output').replaceChildren();
+  const earlier = savedDiscoveries.find(scan => scan.id === $('compare-before').value);
+  const candidates = savedDiscoveries.filter(scan => earlier && scan.domain === earlier.domain &&
+    scan.id !== earlier.id && scan.created >= earlier.created);
+  $('compare-after').replaceChildren(...candidates.map(scanOption));
+  $('compare-submit').disabled = !candidates.length;
+  $('compare-status').textContent = candidates.length ? '' : 'Two saved discoveries of the same domain are needed.';
+}
+async function loadComparisons() {
+  const request = ++compareRequest;
+  $('compare-submit').disabled = true;
+  $('compare-output').replaceChildren();
+  $('compare-status').textContent = 'Loading discoveries…';
+  const scans = await api('/api/scans');
+  if (request !== compareRequest || state.tab !== 'compare') return;
+  savedDiscoveries = scans.filter(scan => !active(scan));
+  const baseline = savedDiscoveries.filter(scan => savedDiscoveries.some(other => other.domain === scan.domain &&
+    other.id !== scan.id && other.created >= scan.created));
+  $('compare-before').replaceChildren(...baseline.map(scanOption));
+  chooseLater();
+}
+function snapshotText(snapshot) {
+  if (!snapshot) return 'Not observed';
+  const [ips, dns, reach] = snapshot;
+  return [ips.join(', '), 'DNS: ' + dns, reach == null ? 'HTTP not checked' : reach ? 'Reachable' : 'Unreachable'].filter(Boolean).join(' · ');
+}
+async function renderComparison(offset) {
+  const request = ++compareRequest;
+  const query = new URLSearchParams({ before: $('compare-before').value, after: $('compare-after').value, offset });
+  const output = $('compare-output'), status = $('compare-status');
+  output.replaceChildren(); status.textContent = 'Comparing saved results…';
+  try {
+    const result = await api('/api/compare?' + query);
+    if (request !== compareRequest) return;
+    status.textContent = result.domain + ' · ' + result.total + ' hosts with differences.' +
+      (result.partial ? ' At least one discovery was incomplete.' : '') +
+      (result.total ? ' Showing ' + (offset + 1) + '–' + (offset + result.items.length) + '.' : '');
+    for (const row of result.items) {
+      const card = document.createElement('section'), heading = document.createElement('h3');
+      card.className = 'panel'; heading.textContent = row.host;
+      card.append(heading, resultFields([['Change', row.changes.join(', ')], ['Earlier', snapshotText(row.before)], ['Later', snapshotText(row.after)]]));
+      output.append(card);
+    }
+    for (const [label, page] of [['Previous', offset - 100], ['Next', offset + 100]]) {
+      if (page < 0 || page >= result.total) continue;
+      const button = document.createElement('button'); button.className = 'button'; button.textContent = label;
+      button.addEventListener('click', () => renderComparison(page)); output.append(button);
+    }
+  } catch (error) { if (request === compareRequest) status.textContent = error.message; }
+}
+$('compare-before').addEventListener('change', chooseLater);
+$('compare-after').addEventListener('change', () => {
+  compareRequest++; $('compare-output').replaceChildren(); $('compare-status').textContent = '';
+});
+$('compare-form').addEventListener('submit', event => { event.preventDefault(); renderComparison(0); });
 
 /* ---- Shell wiring ------------------------------------------------------- */
 

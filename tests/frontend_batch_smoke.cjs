@@ -31,7 +31,7 @@ vm.runInNewContext(catalog + '\nrenderToolDirectory(directory);', {
 });
 assert.deepEqual(directory.children.map(row => row.children[2]).filter(action => action.tag === 'a')
   .map(action => [action.href, action.dataset.route]),
-  [['/tools/subdomains', 'discovery'], ['/tools/salesforce', 'salesforce']]);
+  [['/tools/subdomains', 'discovery'], ['/tools/salesforce', 'salesforce'], ...['dns','tls','http','compare'].map(id => ['/tools/' + id, id])]);
 const sourceId = 'f'.repeat(32), location = { pathname: '/tools/subdomains', search: '?scan=' + sourceId };
 const source = { id: sourceId, domain: 'example.com', status: 'completed', count: 201, options: {}, created: 1, started: 1, finished: 2 };
 const hosts = [{ host: 'api.example.com', sources: ['fixture'], ips: [], dns_status: 'no_records' }, { host: 'support.example.com', sources: ['fixture'], ips: [], dns_status: 'no_records' }];

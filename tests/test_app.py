@@ -490,20 +490,32 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/scans', {'domain': 'example.com'})[0], 503)
 
     def test_suite_routes_refresh_and_unknown_routes(self):
-        for path in ['/', '/tools/subdomains', '/tools/subdomains/', '/activity', '/activity/', '/tools/subdomains?scan=' + 'a' * 32]:
+        for path in ['/', '/tools/subdomains', '/tools/subdomains/', '/tools/dns', '/tools/tls/', '/tools/http', '/tools/compare', '/activity', '/activity/', '/tools/subdomains?scan=' + 'a' * 32]:
             with self.subTest(path=path):
                 status, body, headers = self.request('GET', path)
                 self.assertEqual(status, 200)
                 self.assertIn('Net Tools', body)
                 self.assertIn('type="module"', body)
                 self.assertTrue(headers['Content-Type'].startswith('text/html'))
-        for path in ['/tools/dns', '/tools/not-implemented', '/missing.js', '/api/not-implemented', '/app/../security.py']:
+        for path in ['/tools/unavailable', '/tools/not-implemented', '/missing.js', '/api/not-implemented', '/app/../security.py']:
             with self.subTest(path=path):
                 self.assertIn(self.request('GET', path)[0], (401, 404))
         status, body, headers = self.request('GET', '/tools.js')
         self.assertEqual(status, 200)
-        self.assertIn('available: false', body)
+        self.assertIn("path: '/tools/dns'", body)
         self.assertIn('javascript', headers['Content-Type'])
+
+    def test_inspector_api_requires_session_origin_and_csrf(self):
+        paths = ['/api/inspect/' + kind for kind in ('dns', 'tls', 'http')]
+        for path in paths:
+            self.assertEqual(self.request('POST', path, {})[0], 401)
+        self.assertEqual(self.request('GET', '/api/compare')[0], 401)
+        self.login()
+        for path in paths:
+            self.assertEqual(self.request('POST', path, {}, {'X-CSRF-Token': ''})[0], 403)
+            self.assertEqual(self.request('POST', path, {}, {'Origin': 'http://other.example'})[0], 403)
+            self.assertEqual(self.request('POST', path, {})[0], 400)
+        self.assertEqual(self.request('GET', '/api/compare?offset=bad')[0], 400)
 
     def test_suite_deep_links_do_not_bypass_api_auth(self):
         self.assertEqual(self.request('GET', '/tools/subdomains')[0], 200)
