@@ -34,7 +34,7 @@ function message(id, text) { $(id).textContent = text || ''; $(id).hidden = !tex
 function toast(text) { message('toast', text); clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500); }
 function showLogin() {
   state.authenticated = false; state.csrf = null; state.generation++;
-  state.activitySelection.clear(); state.activityRequest++;
+  $('history-search').value = ''; state.activitySelection.clear(); state.activityRequest++;
   $('boot').hidden = true; $('workspace').hidden = true; $('navigation').hidden = true; $('logout').hidden = true; $('login-view').hidden = false;
   $('password').value = ''; $('password').focus();
   document.title = 'Net Tools · Sign in';
@@ -461,9 +461,18 @@ async function deleteActivity(item) {
 }
 function activityKey(item) { return `${item.delete_kind || (item.batch_id ? 'salesforce_batch' : item.tool)}:${item.id}`; }
 function canDeleteActivity(item) { return item.deletable !== false && !active(item); }
-function paintActivitySelection() {
-  const eligible = state.activity.filter(canDeleteActivity);
-  $('history-selection').hidden = !state.activity.length;
+function filteredActivity() {
+  const query = $('history-search').value.trim().toLowerCase();
+  if (!query) return state.activity;
+  const terms = query.split(/\s+/);
+  return state.activity.filter(item => {
+    const text = [item.label, item.tool, activityMeta(item), item.status, statuses[item.status]].join(' ').toLowerCase();
+    return terms.every(term => text.includes(term));
+  });
+}
+function paintActivitySelection(items = filteredActivity()) {
+  const eligible = items.filter(canDeleteActivity);
+  $('history-selection').hidden = !items.length;
   const count = state.activitySelection.size;
   $('history-selection-count').textContent = `${count} selected`;
   $('history-delete-selected').textContent = state.activityDeleting ? 'Deleting…' : `Delete selected (${count})`;
@@ -496,12 +505,11 @@ async function deleteActivities(items) {
   finally { state.activityDeleting = false; await refreshActivity().catch(reportError); paintActivitySelection(); }
 }
 function renderActivityRows() {
-  const items = state.activity;
+  const items = filteredActivity();
   const focusedKey = document.activeElement?.dataset?.activityKey;
   let focusAfterRefresh = null;
   const eligibleKeys = new Set(items.filter(canDeleteActivity).map(activityKey));
   for (const key of state.activitySelection) if (!eligibleKeys.has(key)) state.activitySelection.delete(key);
-  state.activity = items;
   const list = document.createDocumentFragment();
   for (const item of items) {
     const row = document.createElement('div'), open = document.createElement('button'), label = document.createElement('span'), meta = document.createElement('span'), remove = document.createElement('button');
@@ -517,9 +525,13 @@ function renderActivityRows() {
     remove.addEventListener('click', () => deleteActivity(item));
     row.append(choice, open, activityBadge(item), remove); list.append(row);
   }
-  $('history-list').replaceChildren(list); $('history-empty').hidden = !!items.length;
+  $('history-list').replaceChildren(list); $('history-empty').hidden = !!state.activity.length;
+  const summary = $('history-matches');
+  summary.hidden = !$('history-search').value.trim() || !state.activity.length;
+  const matches = items.length ? `${items.length} of ${state.activity.length} activities match` : 'No matching activities.';
+  if (summary.textContent !== matches) summary.textContent = matches;
   if (focusAfterRefresh) focusAfterRefresh.focus({ preventScroll: true });
-  paintActivitySelection();
+  paintActivitySelection(items);
 }
 async function refreshActivity() {
   if (state.activityDeleting) return;
@@ -678,15 +690,16 @@ $('login-form').addEventListener('submit', async (event) => {
 });
 $('logout').addEventListener('click', async () => { try { await api('/api/logout', { method: 'POST', body: '{}' }); state.selected = null; state.sfSelected = null; state.activity = []; state.query = ''; state.offset = 0; state.sfQuery = ''; state.sfOffset = 0; $('filter').value = ''; $('sf-filter').value = ''; paintScan(); paintSfScan(); message('scan-note', ''); message('sf-note', ''); showLogin(); } catch (error) { reportError(error); } });
 $('first-scan').addEventListener('click', () => { setTab('discovery'); $('domain').focus(); });
+$('history-search').addEventListener('input', renderActivityRows);
 $('refresh-history').addEventListener('click', () => refreshActivity().catch(reportError));
 $('history-select-all').addEventListener('change', () => {
   if (state.activityDeleting) return;
   state.activitySelection.clear();
-  if ($('history-select-all').checked) for (const item of state.activity.filter(canDeleteActivity)) state.activitySelection.add(activityKey(item));
+  if ($('history-select-all').checked) for (const item of filteredActivity().filter(canDeleteActivity)) state.activitySelection.add(activityKey(item));
   renderActivityRows();
 });
 $('history-clear-selection').addEventListener('click', () => { state.activitySelection.clear(); renderActivityRows(); });
-$('history-delete-selected').addEventListener('click', () => deleteActivities(state.activity.filter(item => state.activitySelection.has(activityKey(item)))));
+$('history-delete-selected').addEventListener('click', () => deleteActivities(filteredActivity().filter(item => state.activitySelection.has(activityKey(item)))));
 
 $('scan-form').addEventListener('submit', async (event) => {
   event.preventDefault(); $('start').disabled = true; message('app-error', '');
