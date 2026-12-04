@@ -24,6 +24,14 @@ const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
 elements['batch-sample-size'].value = '10'; elements['batch-max-objects'].value = '50';
 const doc = { hidden: false, title: '', body: new Element(), getElementById(id) { assert(elements[id], `Missing HTML control: ${id}`); return elements[id]; },
   createElement: tag => new Element(tag), createTextNode: textContent => ({ textContent }), createDocumentFragment() { const e = new Element(); e.fragment = true; return e; }, addEventListener() {} };
+const directory = new Element();
+const catalog = fs.readFileSync(root + '/app/static/tools.js', 'utf8').replace(/^export /gm, '');
+vm.runInNewContext(catalog + '\nrenderToolDirectory(directory);', {
+  document: { ...doc, createElementNS: (_, tag) => new Element(tag) }, directory
+});
+assert.deepEqual(directory.children.map(row => row.children[2]).filter(action => action.tag === 'a')
+  .map(action => [action.href, action.dataset.route]),
+  [['/tools/subdomains', 'discovery'], ['/tools/salesforce', 'salesforce']]);
 const sourceId = 'f'.repeat(32), location = { pathname: '/tools/subdomains', search: '?scan=' + sourceId };
 const source = { id: sourceId, domain: 'example.com', status: 'completed', count: 201, options: {}, created: 1, started: 1, finished: 2 };
 const hosts = [{ host: 'api.example.com', sources: ['fixture'], ips: [], dns_status: 'no_records' }, { host: 'support.example.com', sources: ['fixture'], ips: [], dns_status: 'no_records' }];
