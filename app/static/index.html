@@ -184,6 +184,10 @@
       <section id="history-view" hidden>
         <div class="intro"><h1 tabindex="-1">Your activity.</h1><p>Pick up where you left off. Results from your tools, in one place.</p></div>
         <div class="section-top history-heading"><h2>Activity history</h2><a class="text-link" href="/tools/compare" data-route="compare">Compare discoveries</a><button id="refresh-history" class="button small">Refresh</button></div>
+        <div class="toolbar">
+          <input id="history-search" type="search" aria-label="Search activity" aria-controls="history-list" placeholder="Search by domain, tool, status, or verdict" autocomplete="off">
+        </div>
+        <p id="history-matches" class="muted" role="status" hidden></p>
         <div id="history-selection" class="history-selection" hidden>
           <label class="history-select-all"><input id="history-select-all" type="checkbox">Select all</label>
           <span id="history-selection-count" class="muted" role="status">0 selected</span>
